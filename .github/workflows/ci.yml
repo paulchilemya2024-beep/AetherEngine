@@ -1,0 +1,17 @@
+name: Aether C++ SDK CI
+on: [push, pull_request]
+jobs:
+  build:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build --config Release
+      - run: ctest --test-dir build -C Release --output-on-failure
+      - run: cmake --install build --config Release --prefix install-sdk
+      - run: cmake -S examples/consumer -B consumer-build "-DCMAKE_PREFIX_PATH=${{ github.workspace }}/install-sdk"
+      - run: cmake --build consumer-build --config Release
+      - run: ctest --test-dir consumer-build -C Release --output-on-failure

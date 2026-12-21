@@ -1,0 +1,103 @@
+#pragma once
+#include "aether/math.hpp"
+#include "aether/broadphase.hpp"
+#include <functional>
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+#include <optional>
+namespace aether {
+using BodyId = std::uint32_t;
+enum class Shape {sphere,box};
+struct BodyDesc {
+    Vec3 position{}, velocity{};
+    double radius{0.5}, mass{1.0}, restitution{0.6};
+    Shape shape{Shape::sphere};
+    Vec3 half_extents{.5,.5,.5};
+    Quat orientation{};
+    Vec3 angular_velocity{};
+    double friction{.6};
+};
+struct Body {
+    BodyId id{};
+    Vec3 position{}, velocity{}, force{};
+    double radius{}, inverse_mass{}, restitution{};
+    Shape shape{};
+    Vec3 half_extents{}, angular_velocity{}, torque{}, inverse_inertia{};
+    Quat orientation{};
+    double friction{};
+    Aabb bounds() const;
+    Vec3 inverse_inertia_world(Vec3 v) const;
+};
+struct Stats {std::size_t candidates{}, contacts{}, ground_contacts{}, manifold_points{};};
+enum class JointKind {distance,ball,hinge,spring};
+struct JointDesc {
+    BodyId a{},b{};
+    JointKind kind{JointKind::distance};
+    Vec3 anchor_a{},anchor_b{}; // local body coordinates
+    double rest_length{1},stiffness{30},damping{4};
+    Vec3 axis_a{0,0,1},axis_b{0,0,1}; // local hinge axes
+    bool collide_connected{false};
+};
+struct RayHit {BodyId id; double distance; Vec3 point,normal;};
+class World {
+public:
+    explicit World(Vec3 gravity={0,-9.81,0}, bool ground=true);
+    BodyId create(const BodyDesc& desc);
+    BodyDesc describe(BodyId id) const;
+    void replace(BodyId id,const BodyDesc& desc);
+    // Erase swaps the final body into id; return its previous ID, if moved.
+    std::optional<BodyId> erase(BodyId id);
+    Vec3 gravity() const {return gravity_;}
+    bool ground() const {return ground_;}
+    void add_force(BodyId id, Vec3 force);
+    void add_torque(BodyId id, Vec3 torque);
+    void apply_impulse(BodyId id, Vec3 impulse, Vec3 world_point);
+    std::optional<RayHit> raycast(Vec3 origin,Vec3 direction,double max_distance=1000) const;
+    std::size_t create_joint(JointDesc joint);
+    const std::vector<JointDesc>& joints() const {return joints_;}
+    double joint_error(std::size_t id) const;
+    Vec3 anchor(BodyId id,Vec3 local) const;
+    void step(double dt);
+    const Body& body(BodyId id) const;
+    const std::vector<Body>& bodies() const {return bodies_;}
+    using Broadphase = std::function<std::vector<CandidatePair>(const std::vector<Aabb>&)>;
+    // Callback must return every overlapping pair. Called after integration.
+    void set_broadphase(Broadphase provider){broadphase_=std::move(provider);}
+    Stats stats() const {return stats_;}
+    void clear();
+private:
+    Vec3 gravity_;
+    bool ground_;
+    std::vector<Body> bodies_;
+    std::vector<std::size_t> order_;
+    std::vector<Aabb> bounds_;
+    Stats stats_{};
+    Broadphase broadphase_;
+    std::vector<JointDesc> joints_;
+};
+class FixedClock {
+public:
+    explicit FixedClock(double timestep=1.0/120.0, unsigned max_steps=16);
+    template<class F> unsigned advance(double frame, F&& step) {
+        if (!std::isfinite(frame) || frame <= 0) return 0;
+        accumulator_ += frame;
+        unsigned n=0;
+        while (accumulator_ + 1e-12 >= dt_ && n < max_steps_) {
+            step(dt_); accumulator_ -= dt_; ++n;
+        }
+        if (accumulator_ >= dt_) {
+            double remainder=std::fmod(accumulator_,dt_);
+            dropped_ += accumulator_-remainder; accumulator_=remainder;
+        }
+        if (accumulator_ < 0) accumulator_=0;
+        return n;
+    }
+    double alpha() const {return accumulator_/dt_;}
+    double dropped_seconds() const {return dropped_;}
+    void reset() {accumulator_=dropped_=0;}
+private:
+    double dt_, accumulator_{}, dropped_{};
+    unsigned max_steps_;
+};
+}

@@ -1,0 +1,96 @@
+# Aether Engine v0.7
+
+A C++20 graphics, physics, robotics and GPU-computing framework. This experimental release retains the reusable SDK and all nine Studio environments, adds a verified live CUDA broadphase and transactional editor history.
+
+## Quick start
+
+**Windows (MSYS2 UCRT64 GCC and ar on PATH):**
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\build.ps1
+.\build\v07\aether_studio.exe
+# Optional NVIDIA live broadphase (CPU-verified):
+.\build\v07\aether_studio.exe --cuda
+```
+
+**Headless CMake build (Linux or Windows):**
+
+```sh
+cmake -S . -B build-cmake -DCMAKE_BUILD_TYPE=Release
+cmake --build build-cmake --config Release
+ctest --test-dir build-cmake -C Release --output-on-failure
+```
+
+The C++ library needs only a C++20 toolchain and standard threads. The modern Windows viewer requires OpenGL 4.3 and Khronos extension headers (provided by MSYS2). CUDA benchmark is optional; requires NVIDIA GPU, driver and CUDA SDK containing NVRTC.
+
+## Aether Studio: nine scenes in one window
+
+| Key | Scene |
+| --- | --- |
+| 1 | Sphere collisions |
+| 2 | Tower impact |
+| 3 | Domino chain |
+| 4 | Inclined ramp |
+| 5 | Robot arm inverse kinematics |
+| 6 | Autonomous mobile robot, A* and LiDAR |
+| 7 | Articulated joint chain and damped spring |
+| 8 | GPU particle simulation |
+| 9 | Editable scene (add/delete/edit/save/load/undo/redo) |
+
+Arrows orbit, wheel zoom, Space pauses, T advances one step when paused, R resets, Esc closes.
+Scenes 1–4/7: click body, F impulse, L launch sphere, N spawn spheres, B spawn boxes.
+Scene 5: WASD moves arm target in x/z, Q/E height, click target plane.
+Scene 6: click ground to designate a goal.
+Scene 8: F1/F2/F3 select 10k/100k/1M GPU particles.
+
+## Use Aether in your own C++ project
+
+```cpp
+#include <aether/aether.hpp>
+#include <iostream>
+
+int main() {
+    aether::Scene scene;
+    aether::BodyDesc ball;
+    ball.position = {0, 4, 0};
+    auto entity = scene.create_body("ball", ball);
+    for (int step = 0; step < 120; ++step)
+        scene.step(1.0 / 120.0);
+    std::cout << scene.transform(entity).position.y << '\n';
+}
+```
+
+Link against `Aether::aether` using CMake, or `build/v07/libaether.a` with the MSYS2 compiler. See [SDK integration](docs/SDK.md) for both approaches, an installed SDK example, and the public API. All demos and benchmarks are optional for library consumers.
+
+## Documentation
+
+- [Editor guide](docs/EDITOR.md)
+- [CUDA broadphase](docs/BROADPHASE.md)
+- [Release gates](docs/RELEASE_GATES.md)
+- [Getting started and test commands](docs/GETTING_STARTED.md)
+- [SDK and integration](docs/SDK.md)
+- [Public API reference](docs/API.md)
+- [Architecture and extension points](docs/ARCHITECTURE.md)
+- [Physics mathematics](docs/RIGID_BODY.md)
+- [Robotics mathematics and planning](docs/ROBOTICS.md)
+- [GPU computing and benchmarks](docs/GPU.md)
+- [Local validation and limitations](docs/VALIDATION.md)
+- [Learning exercises](docs/LEARNING.md)
+- [Release history](CHANGELOG.md)
+- [Contribution workflow](CONTRIBUTING.md)
+
+## Other executables
+
+| Executable | Purpose |
+|---|---|
+| aether_headless | SDK integration example |
+| aether_tests | Unit and integration tests |
+| aether_benchmark | Headless sparse rigid-body CPU benchmark |
+| aether_cpu_benchmark | Serial versus persistent-worker particle benchmark |
+| aether_cuda_benchmark | CUDA particle benchmark and CPU parity (optional) |
+| aether_live_cuda_test | Live CUDA candidate and trajectory parity, overflow fallback |
+| aether_cuda_broadphase | CUDA uniform-grid candidate generation experiment |
+| aether_demo | Legacy v0.3 viewer, retained |
+| aether_gpu_lab | Standalone v0.4 GPU lab, retained |
+
+Builds are written to a versioned directory so older local executables are not overwritten. The project is an educational experimental SDK, not a production or real-world robot safety system. Licensed under MIT (see LICENSE). The owner has not published this source archive to a public repository.
