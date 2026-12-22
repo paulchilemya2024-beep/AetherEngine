@@ -1,4 +1,24 @@
-# Local validation - v0.7
+# Local validation - v0.8 development
+
+- GCC/MSYS2: 77/77 tests passed, including all 70 v0.7 regressions and seven new solver tests.
+- Warm cache: resting contact, invalidation on body mutation/timestep, restitution, bounded three-box stack, copy determinism and input validation passed.
+- Parallel narrowphase: deterministic mixed 400-pair replay across 20 steps, with actual parallel jobs exercised and exact CPU serial/parallel state equality.
+- GTX 1650 live CUDA: mixed AABB parity, 240 verified World steps, forced overflow fallback. Studio smoke: 180 frames/all nine scenes in default mode and --warm-start --workers 4 --cuda mode; editor transactions and zero unexpected CUDA fallbacks (320 verified calls).
+- Headless SDK example passed. Manual visual acceptance remains outstanding.
+- Public repository baseline 8da2600bf6dcad2056804dfa7bc3dfb57f87aeb9 had an incorrect root CMakeLists.txt (example consumer config); correct root SDK configuration restored in development. Previous push CI failed. CMake not installed locally; branch CI must verify configure/build/test/install/consumer.
+
+## Synthetic solver benchmark (local, 1000 pairs / 60 steps / median of 3, milliseconds per step)
+
+| Warm | CPU workers | Median ms/step | Matched cached points | Serial/parallel parity |
+|---|---:|---:|---:|---|
+| off | 1 | 26.7302 | 0 | PASS |
+| off | 4 | 28.1496 | 0 | PASS |
+| on | 1 | 30.3509 | 147500 | PASS |
+| on | 4 | 26.3255 | 147500 | PASS |
+
+Cold parallel mode was slower on this run; warm-start results were mixed and timings may vary. No general speedup or accuracy claim. Both features remain opt-in.
+
+## Historical v0.7 validation (before GitHub upload)
 
 - Clean versioned GCC 16.2/MSYS2 UCRT64 build, all applications and SDK archives. 70/70 CPU tests passed. SDK example ran (falling ball at y=0.5, IK residual 5.08768e-16 m).
 - Live CUDA backend on NVIDIA GTX 1650 via CUDA 13.5/NVRTC: exact candidate equality on three seeded mixed-size sets of 1502 AABBs each (translated origin 0, -1e7, +1e8, including touching boxes). 240 fixed World steps across 30 mixed bodies matched CPU position, velocity, angular velocity and orientation within 1e-10; 240 verified provider calls, no unexpected fallback. Forced 1-pair capacity with 20 overlapping boxes safely returned all CPU pairs. This is correctness evidence, not a speed claim.

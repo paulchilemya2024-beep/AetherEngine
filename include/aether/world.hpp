@@ -6,6 +6,8 @@
 #include <cstdint>
 #include <vector>
 #include <optional>
+#include <map>
+#include <utility>
 namespace aether {
 using BodyId = std::uint32_t;
 enum class Shape {sphere,box};
@@ -29,7 +31,9 @@ struct Body {
     Aabb bounds() const;
     Vec3 inverse_inertia_world(Vec3 v) const;
 };
-struct Stats {std::size_t candidates{}, contacts{}, ground_contacts{}, manifold_points{};};
+struct Stats {std::size_t candidates{}, contacts{}, ground_contacts{}, manifold_points{}, warm_started{}, narrowphase_workers{};};
+// Runtime options; defaults preserve the v0.7 cold serial solver.
+struct SolverOptions {bool warm_start{false}; unsigned narrowphase_workers{1};};
 enum class JointKind {distance,ball,hinge,spring};
 struct JointDesc {
     BodyId a{},b{};
@@ -64,6 +68,8 @@ public:
     using Broadphase = std::function<std::vector<CandidatePair>(const std::vector<Aabb>&)>;
     // Callback must return every overlapping pair. Called after integration.
     void set_broadphase(Broadphase provider){broadphase_=std::move(provider);}
+    void set_solver_options(SolverOptions options);
+    SolverOptions solver_options() const {return solver_options_;}
     Stats stats() const {return stats_;}
     void clear();
 private:
@@ -75,6 +81,13 @@ private:
     Stats stats_{};
     Broadphase broadphase_;
     std::vector<JointDesc> joints_;
+    struct CachedContact {Vec3 local_a,local_b,normal,friction;double impulse;};
+    using ContactKey=std::pair<BodyId,BodyId>;
+    std::map<ContactKey,std::vector<CachedContact>> contact_cache_;
+    SolverOptions solver_options_{};
+    double cached_dt_{};
+    void invalidate_contacts(){contact_cache_.clear();cached_dt_=0;}
+
 };
 class FixedClock {
 public:

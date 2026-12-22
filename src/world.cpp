@@ -3,6 +3,7 @@
 #include <limits>
 #include <stdexcept>
 #include <numeric>
+#include <future>
 namespace aether {
 namespace {
 constexpr double eps=1e-10;
@@ -50,10 +51,10 @@ void solve(Contact& c){
     impulse(c.a,-j,c.point);impulse(c.b,j,c.point);
     Vec3 rv=velocity_at(c.b,c.point)-velocity_at(c.a,c.point);
     Vec3 tangent=rv-n*dot(rv,n);double speed=length(tangent);
-    if(speed<eps)return;
-    Vec3 t=tangent/speed;double kt=effective(c.a,c.point,t)+effective(c.b,c.point,t);
-    if(kt<eps)return;
-    Vec3 candidate=c.friction_impulse-t*(speed/kt);
+    Vec3 candidate=c.friction_impulse;
+    if(speed>=eps){Vec3 t=tangent/speed;double kt=effective(c.a,c.point,t)+effective(c.b,c.point,t);
+        if(kt>=eps)candidate-=t*(speed/kt);}
+
     double limit=c.mu*c.normal_impulse,m=length(candidate);
     if(m>limit)candidate=candidate*(limit/m);
     j=candidate-c.friction_impulse;c.friction_impulse=candidate;
@@ -165,13 +166,13 @@ void World::replace(BodyId id,const BodyDesc& d){
     body(id);World tmp(gravity_,ground_);tmp.create(d);auto b=tmp.body(0);
     for(const auto& j:joints_)if((j.a==id||j.b==id)&&b.inverse_mass==0&&body(j.a==id?j.b:j.a).inverse_mass==0)
         throw std::invalid_argument("replacement would connect two static bodies");
-    b.id=id;bodies_[id]=b;
+    b.id=id;bodies_[id]=b;invalidate_contacts();
 }
 std::optional<BodyId> World::erase(BodyId id){
     body(id);BodyId last=static_cast<BodyId>(bodies_.size()-1);
     joints_.erase(std::remove_if(joints_.begin(),joints_.end(),[&](const auto& j){return j.a==id||j.b==id;}),joints_.end());
     if(id!=last){bodies_[id]=bodies_[last];bodies_[id].id=id;for(auto& j:joints_){if(j.a==last)j.a=id;if(j.b==last)j.b=id;}}
-    bodies_.pop_back();stats_={};return id!=last?std::optional<BodyId>(last):std::nullopt;
+    bodies_.pop_back();stats_={};invalidate_contacts();return id!=last?std::optional<BodyId>(last):std::nullopt;
 }
 void World::add_force(BodyId id,Vec3 f){if(!finite(f))throw std::invalid_argument("nonfinite force");auto& b=bodies_.at(id);if(b.inverse_mass>0)b.force+=f;}
 void World::add_torque(BodyId id,Vec3 t){if(!finite(t))throw std::invalid_argument("nonfinite torque");auto& b=bodies_.at(id);if(b.inverse_mass>0)b.torque+=t;}
@@ -186,16 +187,22 @@ std::size_t World::create_joint(JointDesc j){
         throw std::invalid_argument("invalid joint");
     if(bodies_[j.a].inverse_mass+bodies_[j.b].inverse_mass==0)throw std::invalid_argument("two static endpoints");
     if(j.kind==JointKind::hinge){j.axis_a=unit(j.axis_a);j.axis_b=unit(j.axis_b);}
-    joints_.push_back(j);return joints_.size()-1;
+    joints_.push_back(j);invalidate_contacts();return joints_.size()-1;
 }
 double World::joint_error(std::size_t i) const {
     const auto& j=joints_.at(i);double d=length(anchor(j.b,j.anchor_b)-anchor(j.a,j.anchor_a));
     return j.kind==JointKind::distance||j.kind==JointKind::spring?std::abs(d-j.rest_length):d;
 }
-void World::clear(){bodies_.clear();order_.clear();bounds_.clear();joints_.clear();stats_={};}
+void World::set_solver_options(SolverOptions options){
+    if(options.narrowphase_workers<1||options.narrowphase_workers>32)throw std::invalid_argument("narrowphase workers must be 1..32");
+    if(options.warm_start!=solver_options_.warm_start)invalidate_contacts();
+    solver_options_=options;
+}
+void World::clear(){invalidate_contacts();bodies_.clear();order_.clear();bounds_.clear();joints_.clear();stats_={};}
 void World::step(double dt){
     if(!std::isfinite(dt)||dt<=0||dt>0.1)throw std::invalid_argument("dt must be within (0,0.1]");
     stats_={};
+    if(cached_dt_!=dt)invalidate_contacts();
     bounds_.resize(bodies_.size());order_.resize(bodies_.size());
     std::vector<Contact> contacts;
     // Damped Hooke springs act before integration at the attachment points.
@@ -225,11 +232,11 @@ void World::step(double dt){
     }
     std::iota(order_.begin(),order_.end(),0);
     std::sort(order_.begin(),order_.end(),[&](auto a,auto b){double x=bounds_[a].min.x,y=bounds_[b].min.x;return x==y?a<b:x<y;});
+    std::vector<CandidatePair> eligible;
     auto pair_contact=[&](std::size_t ai,std::size_t bi){
         if(bodies_[ai].inverse_mass+bodies_[bi].inverse_mass==0)return;
         for(const auto& joint:joints_)if(!joint.collide_connected&&((joint.a==ai&&joint.b==bi)||(joint.a==bi&&joint.b==ai)))return;
-        ++stats_.candidates;Contact c{};
-        if(collide(bodies_[ai],bodies_[bi],c)){auto start=contacts.size();append_manifold(c,contacts);stats_.manifold_points+=contacts.size()-start;++stats_.contacts;}
+        eligible.push_back({static_cast<BodyId>(ai),static_cast<BodyId>(bi)});
     };
     if(broadphase_){
         auto pairs=broadphase_(bounds_);std::vector<std::size_t> rank(order_.size());
@@ -250,7 +257,62 @@ void World::step(double dt){
             }
         }
     }
+    // Each task owns its contact vector; narrowphase reads immutable transforms.
+    // Merge in original sweep order, before any solver writes to bodies.
+    stats_.candidates=eligible.size();
+    auto generate=[&](std::size_t begin,std::size_t end){
+        std::vector<Contact> result;
+        for(std::size_t i=begin;i<end;++i){auto p=eligible[i];Contact c{};
+            if(collide(bodies_[p.a],bodies_[p.b],c))append_manifold(c,result);
+        }
+        return result;
+    };
+    auto merge=[&](std::vector<Contact> result){
+        for(const auto& c:result)if(c.correct_position)++stats_.contacts;
+        stats_.manifold_points+=result.size();
+        contacts.insert(contacts.end(),result.begin(),result.end());
+    };
+    unsigned workers=eligible.empty()?0:std::min<unsigned>(solver_options_.narrowphase_workers,static_cast<unsigned>((eligible.size()+127)/128));
+    stats_.narrowphase_workers=workers;
+    if(workers<=1){if(workers)merge(generate(0,eligible.size()));}
+    else{
+        std::vector<std::future<std::vector<Contact>>> jobs;
+        for(unsigned i=0;i<workers;++i){auto begin=eligible.size()*i/workers,end=eligible.size()*(i+1)/workers;jobs.push_back(std::async(std::launch::async,generate,begin,end));}
+        for(auto& job:jobs)merge(job.get());
+    }
     for(auto& c:contacts)prepare(c);
+    // Match previous-frame contact points one-to-one; cached impulses are only a
+    // starting guess for the same constraint, never used on restitution impacts.
+    auto key=[](const Contact& c){return ContactKey{c.a?c.a->id:std::numeric_limits<BodyId>::max(),c.b->id};};
+    auto local=[](const Body* b,Vec3 p){return b?b->orientation.conjugate().rotate(p-b->position):Vec3{};};
+    auto extent=[](const Body* b){return b->shape==Shape::sphere?b->radius:std::min({b->half_extents.x,b->half_extents.y,b->half_extents.z});};
+    if(solver_options_.warm_start){
+        // Match all points before applying impulses so matching cannot depend on solve order.
+        std::map<ContactKey,std::vector<bool>> used;
+        for(auto& c:contacts){
+            double vn=dot(velocity_at(c.b,c.point)-velocity_at(c.a,c.point),c.normal);
+            if(c.bounce>0||std::abs(vn)>.25)continue;
+            auto k=key(c);auto entry=contact_cache_.find(k);if(entry==contact_cache_.end())continue;
+            auto& taken=used[k];taken.resize(entry->second.size());
+            auto la=local(c.a,c.point),lb=local(c.b,c.point);
+            double tol=std::min(.04,.08*(c.a?std::min(extent(c.a),extent(c.b)):extent(c.b)));
+            double best=2*tol*tol;std::size_t match=entry->second.size();
+            for(std::size_t i=0;i<entry->second.size();++i){
+                const auto& old=entry->second[i];if(taken[i]||dot(old.normal,c.normal)<.98)continue;
+                auto da=la-old.local_a,db=lb-old.local_b;double score=dot(da,da)+dot(db,db);
+                if(score<best&&length(da)<=tol&&length(db)<=tol){best=score;match=i;}
+            }
+            if(match==entry->second.size())continue;
+            taken[match]=true;const auto& old=entry->second[match];
+            c.normal_impulse=old.impulse*.85;
+            c.friction_impulse=(old.friction-c.normal*dot(old.friction,c.normal))*.85;
+            double m=length(c.friction_impulse),limit=c.mu*c.normal_impulse;
+            if(m>limit)c.friction_impulse=c.friction_impulse*(limit/m);
+            ++stats_.warm_started;
+        }
+        for(auto& c:contacts){auto j=c.normal*c.normal_impulse+c.friction_impulse;impulse(c.a,-j,c.point);impulse(c.b,j,c.point);}
+    }
+
     const int contact_passes=stats_.manifold_points>stats_.contacts?48:12;
     for(int i=0;i<std::max(16,contact_passes);++i){
         if(i<contact_passes)for(auto& c:contacts)solve(c);
@@ -282,6 +344,12 @@ void World::step(double dt){
                 }
             }
         }
+    }
+    if(solver_options_.warm_start){
+        contact_cache_.clear();
+        for(const auto& c:contacts)if(c.bounce==0&&c.normal_impulse>0&&std::isfinite(c.normal_impulse)&&finite(c.friction_impulse))
+            contact_cache_[key(c)].push_back({local(c.a,c.point),local(c.b,c.point),c.normal,c.friction_impulse,c.normal_impulse});
+        cached_dt_=dt;
     }
     for(auto& c:contacts)if(c.a&&c.b&&c.correct_position){
         double w=c.a->inverse_mass+c.b->inverse_mass;

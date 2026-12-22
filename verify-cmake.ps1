@@ -3,7 +3,7 @@ Push-Location $PSScriptRoot
 try {
     $cmake=(Get-Command cmake -ErrorAction Stop).Source
     $ctest=(Get-Command ctest -ErrorAction Stop).Source
-    $base=Join-Path (Get-Location) 'build/cmake_verify_v06'
+    $base=Join-Path (Get-Location) 'build/cmake_verify_v08'
     $sdk=Join-Path $base 'sdk'
     function Check { if($LASTEXITCODE -ne 0){throw 'CMake verification command failed'} }
     & $cmake -S . -B "$base/core" -DCMAKE_BUILD_TYPE=Release -DAETHER_BUILD_APPS=OFF; Check

@@ -9,4 +9,4 @@
 #include "aether/broadphase.hpp"
 #include "aether/safe_broadphase.hpp"
 #include "aether/history.hpp"
-namespace aether {inline constexpr const char* version="0.7.0";}
+namespace aether {inline constexpr const char* version="0.8.0";}

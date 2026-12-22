@@ -120,10 +120,11 @@ std::vector<robotics::ScanRay> scan;
 Vec3 nav_goal{7,0,7};
 int scan_tick=0;
 Scene editor;
+SolverOptions solver_options;
 SceneHistory history;
 std::shared_ptr<SafeBroadphase> accelerator;
 std::string backend="CPU sweep";
-void configure_editor(){if(accelerator)editor.set_broadphase([p=accelerator](const auto& b){return (*p)(b);});}
+void configure_editor(){editor.set_solver_options(solver_options);if(accelerator)editor.set_broadphase([p=accelerator](const auto& b){return (*p)(b);});}
 std::optional<EntityId> editor_selected;
 void refresh_editor();
 void sync_inspector();
@@ -398,7 +399,7 @@ HWND control(const char* cls,const char* text,DWORD style,int x,int y,int w,int 
 }
 void label(const char* text,int x,int y,int w=255){control("STATIC",text,0,x,y,w,20);}
 void sidebar(){
-    label("AETHER  /  STUDIO 0.7",16,12);
+    label("AETHER  /  STUDIO 0.8",16,12);
     label("Environment",16,39);
     scene_combo=control("COMBOBOX","",CBS_DROPDOWNLIST|WS_TABSTOP|WS_VSCROLL,16,60,256,240,C_SCENE);
     for(int i=1;i<=9;++i)SendMessageA(scene_combo,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(scene_names[i]));
@@ -458,7 +459,8 @@ LRESULT CALLBACK frame_proc(HWND h,UINT msg,WPARAM w,LPARAM l){
 }
 int main(int argc,char** argv){
  try{
-    bool smoke=false,use_cuda=false;for(int i=1;i<argc;++i){auto arg=std::string_view(argv[i]);if(arg=="--smoke")smoke=true;else if(arg=="--cuda")use_cuda=true;}
+    bool smoke=false,use_cuda=false;for(int i=1;i<argc;++i){auto arg=std::string_view(argv[i]);if(arg=="--smoke")smoke=true;else if(arg=="--cuda")use_cuda=true;else if(arg=="--warm-start")solver_options.warm_start=true;else if(arg=="--workers"&&i+1<argc){std::string value=argv[++i];std::size_t parsed=0;int n=std::stoi(value,&parsed);if(n<1||n>32||parsed!=value.size())throw std::runtime_error("workers must be 1..32");solver_options.narrowphase_workers=static_cast<unsigned>(n);}else throw std::runtime_error("usage: aether_studio [--cuda] [--warm-start] [--workers 1..32] [--smoke]");}
+    world.set_solver_options(solver_options);
     if(smoke)particle_count=4096;
     if(use_cuda){
 #ifdef AETHER_WITH_CUDA
@@ -473,7 +475,7 @@ int main(int argc,char** argv){
     if(!RegisterClassW(&wc))throw std::runtime_error("RegisterClass");
     WNDCLASSW fw{};fw.lpfnWndProc=frame_proc;fw.hInstance=wc.hInstance;fw.lpszClassName=L"AetherFrame";fw.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_BTNFACE+1);fw.hCursor=wc.hCursor;
     if(!RegisterClassW(&fw))throw std::runtime_error("Register frame");
-    frame=CreateWindowW(fw.lpszClassName,L"Aether Studio v0.7",WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN|(smoke?0:WS_VISIBLE),CW_USEDEFAULT,CW_USEDEFAULT,1400,850,nullptr,nullptr,wc.hInstance,nullptr);
+    frame=CreateWindowW(fw.lpszClassName,L"Aether Studio v0.8",WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN|(smoke?0:WS_VISIBLE),CW_USEDEFAULT,CW_USEDEFAULT,1400,850,nullptr,nullptr,wc.hInstance,nullptr);
     if(!frame)throw std::runtime_error("Create frame");
     RECT client{};GetClientRect(frame,&client);
     HWND win=CreateWindowW(wc.lpszClassName,L"Viewport",WS_CHILD|WS_VISIBLE,panel_width,0,client.right-panel_width,client.bottom,frame,nullptr,wc.hInstance,nullptr);
@@ -528,14 +530,14 @@ int main(int argc,char** argv){
         if(smoke&&total>=180){glFinish();if(glGetError()!=GL_NO_ERROR)throw std::runtime_error("GL smoke error");std::puts("PASS unified OpenGL core viewer: 9 scenes / 180 frames + editor add/apply/delete/undo/redo");if(accelerator){auto r=accelerator->report();std::printf("CUDA verified=%zu fallback=%zu\n",r.verified,r.fallbacks);if(!r.verified||r.fallbacks)throw std::runtime_error("CUDA smoke failed");}break;}
         if(report>.4){
             char title[400];double fps=frames/report;
-            if(scene==8)std::snprintf(title,sizeof(title),"Aether Studio v0.7 | GPU Lab | %u particles | %.0f FPS | F1/F2/F3 count | 1-9 scenes | SPACE pause",particle_count,fps);
-            else if(scene==5)std::snprintf(title,sizeof(title),"Aether Studio v0.7 | Robot Arm | error %.3f m | %.0f FPS | WASD Q/E target | click target | 1-9 scenes",length(arm.pose().tip-arm_target),fps);
-            else if(scene==6)std::snprintf(title,sizeof(title),"Aether Studio v0.7 | A* + LiDAR | %s | waypoint %zu/%zu | %.0f FPS | click goal | 1-9 scenes",navigator.arrived()?"ARRIVED":navigator.blocked()?"NO ROUTE":"NAVIGATING",navigator.waypoint(),navigator.path().size(),fps);
-            else std::snprintf(title,sizeof(title),"Aether Studio v0.7 | %s | %zu bodies | %zu joints | %.0f FPS | %.3f ms/step | 1-9 scenes | click+F impulse | Space pause | R reset",scene_names[scene],world.bodies().size(),world.joints().size(),fps,steps?physics_ms/steps:0);
-            if(scene==9)std::snprintf(title,sizeof(title),"Aether Studio v0.7 | Editable Scene | %zu entities | %.0f FPS",editor.snapshot().size(),fps);
+            if(scene==8)std::snprintf(title,sizeof(title),"Aether Studio v0.8 | GPU Lab | %u particles | %.0f FPS | F1/F2/F3 count | 1-9 scenes | SPACE pause",particle_count,fps);
+            else if(scene==5)std::snprintf(title,sizeof(title),"Aether Studio v0.8 | Robot Arm | error %.3f m | %.0f FPS | WASD Q/E target | click target | 1-9 scenes",length(arm.pose().tip-arm_target),fps);
+            else if(scene==6)std::snprintf(title,sizeof(title),"Aether Studio v0.8 | A* + LiDAR | %s | waypoint %zu/%zu | %.0f FPS | click goal | 1-9 scenes",navigator.arrived()?"ARRIVED":navigator.blocked()?"NO ROUTE":"NAVIGATING",navigator.waypoint(),navigator.path().size(),fps);
+            else std::snprintf(title,sizeof(title),"Aether Studio v0.8 | %s | %zu bodies | %zu joints | %.0f FPS | %.3f ms/step | 1-9 scenes | click+F impulse | Space pause | R reset",scene_names[scene],world.bodies().size(),world.joints().size(),fps,steps?physics_ms/steps:0);
+            if(scene==9)std::snprintf(title,sizeof(title),"Aether Studio v0.8 | Editable Scene | %zu entities | %.0f FPS",editor.snapshot().size(),fps);
             SetWindowTextA(frame,title);
             const World& pw=scene==9?editor.physics():world;auto st=pw.stats();char profile[256];
-            std::snprintf(profile,sizeof(profile),"FPS %.1f  |  host %.3f ms/step\r\nBodies %zu  |  Pairs %zu\r\nContacts %zu  |  Joints %zu\r\n%s | fallback %zu",fps,steps?physics_ms/steps:0,pw.bodies().size(),st.candidates,st.contacts+st.ground_contacts,pw.joints().size(),backend.c_str(),accelerator?accelerator->report().fallbacks:0);
+            std::snprintf(profile,sizeof(profile),"FPS %.1f  |  host %.3f ms/step\r\nBodies %zu  |  Pairs %zu\r\nContacts %zu  |  Joints %zu\r\n%s | fallback %zu\r\nWarm %zu | CPU jobs %zu",fps,steps?physics_ms/steps:0,pw.bodies().size(),st.candidates,st.contacts+st.ground_contacts,pw.joints().size(),backend.c_str(),accelerator?accelerator->report().fallbacks:0,st.warm_started,st.narrowphase_workers);
             SetWindowTextA(profiler,profile);report=0;frames=0;steps=0;physics_ms=0;
         }
         Sleep(1);

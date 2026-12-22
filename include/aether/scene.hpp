@@ -32,6 +32,7 @@ public:
     std::vector<RenderItem> snapshot()const;
     void step(double dt){world_.step(dt);}
     void set_broadphase(World::Broadphase provider){world_.set_broadphase(std::move(provider));}
+    void set_solver_options(SolverOptions options){world_.set_solver_options(options);}
     const World& physics()const{return world_;}
     void clear(); // invalidates previous IDs; they are never recycled within this Scene
 private:

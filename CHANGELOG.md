@@ -1,3 +1,10 @@
+# 0.8.0 development
+
+- Optional persistent contact impulses with bounded matching, invalidation and warm start.
+- Optional deterministic CPU parallel narrowphase; serial solve remains unchanged in design.
+- Solver benchmark, seven additional tests, Studio flags and telemetry.
+- Restore correct root CMake SDK configuration for GitHub CI.
+
 # v0.7.0 (experimental)
 
 - Optional live CUDA broadphase with adaptive domain, reusable buffers and verified CPU fallback.

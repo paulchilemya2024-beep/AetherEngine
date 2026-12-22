@@ -1,6 +1,6 @@
-# Aether Engine v0.7
+# Aether Engine v0.8 (development)
 
-A C++20 graphics, physics, robotics and GPU-computing framework. This experimental release retains the reusable SDK and all nine Studio environments, adds a verified live CUDA broadphase and transactional editor history.
+A C++20 graphics, physics, robotics and GPU-computing framework. This experimental development milestone retains the reusable SDK and all nine Studio environments, with verified live CUDA broadphase, transactional editor history, optional contact warm starting and deterministic parallel CPU narrowphase.
 
 ## Quick start
 
@@ -8,9 +8,12 @@ A C++20 graphics, physics, robotics and GPU-computing framework. This experiment
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\build.ps1
-.\build\v07\aether_studio.exe
+.\build\v08\aether_studio.exe
 # Optional NVIDIA live broadphase (CPU-verified):
-.\build\v07\aether_studio.exe --cuda
+.\build\v08\aether_studio.exe --cuda
+# Experimental solver options (can be combined with --cuda):
+.\build\v08\aether_studio.exe --warm-start --workers 4
+.\build\v08\aether_solver_benchmark.exe 1000 60 4
 ```
 
 **Headless CMake build (Linux or Windows):**
@@ -60,7 +63,7 @@ int main() {
 }
 ```
 
-Link against `Aether::aether` using CMake, or `build/v07/libaether.a` with the MSYS2 compiler. See [SDK integration](docs/SDK.md) for both approaches, an installed SDK example, and the public API. All demos and benchmarks are optional for library consumers.
+Link against `Aether::aether` using CMake, or `build/v08/libaether.a` with the MSYS2 compiler. See [SDK integration](docs/SDK.md) for both approaches, an installed SDK example, and the public API. All demos and benchmarks are optional for library consumers.
 
 ## Documentation
 
@@ -85,6 +88,7 @@ Link against `Aether::aether` using CMake, or `build/v07/libaether.a` with the M
 |---|---|
 | aether_headless | SDK integration example |
 | aether_tests | Unit and integration tests |
+| aether_solver_benchmark | Serial/parallel narrowphase and warm-start benchmark |
 | aether_benchmark | Headless sparse rigid-body CPU benchmark |
 | aether_cpu_benchmark | Serial versus persistent-worker particle benchmark |
 | aether_cuda_benchmark | CUDA particle benchmark and CPU parity (optional) |
@@ -93,4 +97,7 @@ Link against `Aether::aether` using CMake, or `build/v07/libaether.a` with the M
 | aether_demo | Legacy v0.3 viewer, retained |
 | aether_gpu_lab | Standalone v0.4 GPU lab, retained |
 
-Builds are written to a versioned directory so older local executables are not overwritten. The project is an educational experimental SDK, not a production or real-world robot safety system. Licensed under MIT (see LICENSE). The owner has not published this source archive to a public repository.
+Builds are written to a versioned directory so older local executables are not overwritten. The project is an educational experimental SDK, not a production or real-world robot safety system. Licensed under MIT (see LICENSE). The public repository contains development source; a stable production release has not been declared.
+
+## Development status
+The v0.8 branch is experimental. Read [solver options](docs/SOLVER.md) and [validation](docs/VALIDATION.md) before enabling them. CPU serial cold starting is the default; the GPU still supplies broadphase candidates only. No universal speedup is claimed.
