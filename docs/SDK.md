@@ -31,7 +31,7 @@ Consumer uses find_package(Aether CONFIG REQUIRED) and target_link_libraries(my_
 ### Option C: directly link static archive (tested MSYS2)
 Run build.ps1, then from AetherEngine:
 ```powershell
-g++ -std=c++20 -pthread -Iinclude examples/headless.cpp build/v07/libaether.a -o my_simulation.exe
+g++ -std=c++20 -pthread -Iinclude examples/headless.cpp build/v08/libaether.a -o my_simulation.exe
 .\my_simulation.exe
 ```
 For an external folder, point -I to absolute AetherEngine/include and pass the absolute path to libaether.a. Link the library *after* your translation units. Don't mix incompatible compiler ABIs.

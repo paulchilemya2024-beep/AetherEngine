@@ -1,5 +1,5 @@
 # Aether Studio v0.7 authoring guide
-Launch build/v07/aether_studio.exe. The left native Win32 panel contains an environment dropdown, a flat object list, inspector, authoring buttons, playback and profiling. The OpenGL core viewport displays the active scene. The eight original demonstrations are retained; scene 9 is an editable sandbox.
+Launch build/v08/aether_studio.exe. The left native Win32 panel contains an environment dropdown, a flat object list, inspector, authoring buttons, playback and profiling. The OpenGL core viewport displays the active scene. The eight original demonstrations are retained; scene 9 is an editable sandbox.
 
 ## Edit a scene
 1. Select Editable Scene (9). It starts paused with a sphere and box.

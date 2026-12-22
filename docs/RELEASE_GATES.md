@@ -18,4 +18,7 @@ A release passes only when feature-specific tests pass, existing tests remain gr
 - Public release remains blocked until cross-platform clean CMake build/install/consumer validation, manual Studio acceptance, documentation review and independent contributor testing. Do not present the solver as production-grade or a real-world robotics safety system.
 
 ### Verified locally
-70 CPU tests; mixed-domain GPU parity, 240-step trajectory match and forced overflow fallback; 180-frame CPU and CUDA Studio smoke each. No manual appearance/file dialog acceptance or cross-platform CMake result. The owner is keeping the project private pending release readiness.
+70 CPU tests; mixed-domain GPU parity, 240-step trajectory match and forced overflow fallback; 180-frame CPU and CUDA Studio smoke each. No manual appearance/file dialog acceptance or cross-platform CMake result. These were the local v0.7 results prior to the subsequent public repository upload.
+
+## v0.8 development gates
+Local core and CUDA checks passed; parallel narrowphase and warm starting are optional. Open a draft PR, require Windows/Linux CMake SDK CI before merging, and do not tag a production release. Persistent geometry, contact islands, GPU solve, manual editor acceptance and representative stability/performance validation remain open.

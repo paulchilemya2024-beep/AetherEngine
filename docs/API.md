@@ -63,3 +63,6 @@ Construct timestep and max steps per frame. advance(frameSeconds, callback) invo
 - CudaBroadphase: optional Windows NVIDIA implementation; see BROADPHASE.md for linking and lifetime.
 - SceneHistory: commit(current, next), undo(current), redo(current), clear(), bounded counts. Undo/redo restores a complete Scene snapshot, not a simulation frame.
 - Stats::manifold_points: number of body-body contact points; contacts continues to count touching body pairs only. Ground point count is separate.
+
+## v0.8 development
+SolverOptions, World::set_solver_options, World::solver_options, Scene::set_solver_options. Stats::warm_started and Stats::narrowphase_workers. See SOLVER.md for matching and thread behavior.
