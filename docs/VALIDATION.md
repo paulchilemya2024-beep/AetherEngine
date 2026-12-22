@@ -1,4 +1,12 @@
-# Local validation - v0.8 development
+# Local validation - v0.9 development
+
+- GCC/MSYS2 C++20: 88/88 core tests (77 existing plus 11 new). The new tests cover signed motor tracking/reversal, per-step torque cap, passive stops and clamped targets, invalid motor config, two-link arm tracking under gravity, physical payload motion, motor reference save/load, legacy v1 scene reader, PID convergence/reset and depth measurement/validation.
+- Headless physical robot example finished 600 fixed steps (5 simulated seconds): command shoulder 0.55, elbow -0.8 rad; achieved 0.54838 and -0.80000 rad; tip (1.99243, 2.87224, 0) m, 11 of 96 depth rays hit bodies.
+- GTX 1650 live CUDA parity: 240 mixed-body steps plus 360 physical-arm steps with a target change and payload, exact candidate verification, no unexpected fallback; forced overflow recovered on CPU. Arm tip and joint angles matched within 1e-10.
+- OpenGL Studio smoke: all ten scenes / 200 frames each on Radeon Vega 8 CPU mode and GTX 1650 CUDA + warm start + four requested workers mode. Editor add/apply/delete/undo/redo and physical scene finite tip / sensor size check passed. CUDA mode: 360 verified provider calls, zero fallbacks.
+- Local CMake not installed; branch CI must verify portable SDK configure, build, test, install and external consumer. v0.8 branch CI passed on Windows and Ubuntu. Manual Studio appearance and interaction remain unverified; no robot grasp, calibrated sensors or GPU narrowphase/solver claim.
+
+## Historical v0.8 validation
 
 - GCC/MSYS2: 77/77 tests passed, including all 70 v0.7 regressions and seven new solver tests.
 - Warm cache: resting contact, invalidation on body mutation/timestep, restitution, bounded three-box stack, copy determinism and input validation passed.

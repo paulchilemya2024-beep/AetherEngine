@@ -110,9 +110,13 @@ bool running=true,paused=false;int width=1200,height=800,scene=9;
 double yaw=32,pitch=27,distance=18,focus_y=2.5;
 std::optional<BodyId> selected;
 Vec3 selected_local{},pick_dir{};
-const char* scene_names[]={"","Sphere Lab","Block Tower","Domino Run","Ramp Lab","Robot Arm IK","Mobile Robot A* + LiDAR","Joint & Spring Lab","GPU Particle Lab","Editable Scene"};
+const char* scene_names[]={"","Sphere Lab","Block Tower","Domino Run","Ramp Lab","Robot Arm IK","Mobile Robot A* + LiDAR","Joint & Spring Lab","GPU Particle Lab","Editable Scene","Physical Robot + Depth Camera"};
 unsigned particle_count=100000;bool particle_reset=true,single_step=false;
 robotics::Arm arm;
+robotics::ArticulatedArm physical_arm;
+double shoulder_target=.45,elbow_target=-.65;
+Vec3 depth_origin{.5,4,3};
+std::vector<robotics::DepthSample> depth_samples;
 Vec3 arm_target{2.8,3.2,1.3};
 robotics::Navigator navigator;
 robotics::Grid grid(40,40,.5,{-10,0,-10});
@@ -171,6 +175,15 @@ void reset(){
         grid=robotics::Grid(40,40,.5,{-10,0,-10});grid.add_obstacles(world,.65);navigator.set_goal(grid,nav_goal);
         scan=navigator.drive.scan(world);distance=32;focus_y=0;pitch=64;yaw=8;
     }
+    if(scene==10){
+        physical_arm=robotics::ArticulatedArm::create(world);
+        box({-.2,.73,0},{.18,.73,.4},0);
+        box({2.7,1.42,0},{.55,.2,.65},0);
+        box({2.5,1.87,0},{.25,.25,.25},.35);
+        shoulder_target=.45;elbow_target=-.65;physical_arm.target(world,shoulder_target,elbow_target);
+        depth_samples=robotics::depth_scan(world,depth_origin,{1,-.5,-3},{0,1,0},12,8,.7,7);
+        distance=10;focus_y=2.2;pitch=15;yaw=20;
+    }
     if(scene==7){
         auto a=box({-4,7,0},{.4,.15,.4},0);
         for(int i=0;i<5;++i){
@@ -190,6 +203,7 @@ void simulation_step(double dt){
     if(scene==9){editor.step(dt);return;}
     world.step(dt);
     if(scene==5)arm.track(arm_target,dt);
+    if(scene==10&&++scan_tick>=8){depth_samples=robotics::depth_scan(world,depth_origin,{1,-.5,-3},{0,1,0},12,8,.7,7);scan_tick=0;}
     if(scene==6){
         navigator.update(grid,dt);
         if(++scan_tick>=12){scan=navigator.drive.scan(world);scan_tick=0;}
@@ -235,6 +249,7 @@ LRESULT CALLBACK proc(HWND h,UINT msg,WPARAM w,LPARAM l){
             if(!(l&(1L<<30))){
                 if(w==VK_SPACE)paused=!paused;
                 if(w>='1'&&w<='9')change_scene(int(w-'0'));
+                if(w=='0')change_scene(10);
                 if(w=='R'){reset();refresh_editor();}
                 if(scene!=5&&scene!=6&&scene!=8&&scene!=9&&w=='N'&&world.bodies().size()<1000){spawn(12);refresh_editor();}
                 if(scene!=5&&scene!=6&&scene!=8&&scene!=9&&w=='B'&&world.bodies().size()<1000){spawn(8,true);refresh_editor();}
@@ -332,7 +347,12 @@ void build_scene_batches(){
         const auto& path=navigator.path();for(std::size_t i=1;i<path.size();++i)line(path[i-1]+Vec3{0,.055,0},path[i]+Vec3{0,.055,0},{.22,.92,.48});
         for(auto r:scan)line(p.position+Vec3{0,.65,0},r.end,r.hit?Vec3{.95,.55,.18}:Vec3{.17,.37,.48});
     }
-    if(scene==7)for(const auto& j:world.joints()){
+    if(scene==10){
+        draw_ball(depth_origin,.12,{.3,.9,1});
+        for(const auto& r:depth_samples)if(r.hit){line(depth_origin,r.end,{.23,.62,.68});draw_ball(r.end,.025,{.2,1,.85});}
+        draw_ball(physical_arm.tip(world),.08,{.9,.95,1});
+    }
+    if(scene==7||scene==10)for(const auto& j:world.joints()){
         auto a=world.anchor(j.a,j.anchor_a),b=world.anchor(j.b,j.anchor_b);line(a,b,{.25,.9,.65});draw_ball(a,.09,{1,.69,.2});
     }
     if(selected){const auto& b=world.body(*selected);draw_ball(b.position+b.orientation.rotate(selected_local),.065,{1,1,.4});}
@@ -399,10 +419,10 @@ HWND control(const char* cls,const char* text,DWORD style,int x,int y,int w,int 
 }
 void label(const char* text,int x,int y,int w=255){control("STATIC",text,0,x,y,w,20);}
 void sidebar(){
-    label("AETHER  /  STUDIO 0.8",16,12);
+    label("AETHER  /  STUDIO 0.9",16,12);
     label("Environment",16,39);
     scene_combo=control("COMBOBOX","",CBS_DROPDOWNLIST|WS_TABSTOP|WS_VSCROLL,16,60,256,240,C_SCENE);
-    for(int i=1;i<=9;++i)SendMessageA(scene_combo,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(scene_names[i]));
+    for(int i=1;i<=10;++i)SendMessageA(scene_combo,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(scene_names[i]));
     label("Scene objects",16,95);
     entity_list=control("LISTBOX","",LBS_NOTIFY|WS_BORDER|WS_VSCROLL|WS_TABSTOP,16,115,256,128,C_ENTITY);
     editing_controls.push_back(control("BUTTON","Add box",WS_TABSTOP,16,251,82,27,C_BOX));
@@ -475,7 +495,7 @@ int main(int argc,char** argv){
     if(!RegisterClassW(&wc))throw std::runtime_error("RegisterClass");
     WNDCLASSW fw{};fw.lpfnWndProc=frame_proc;fw.hInstance=wc.hInstance;fw.lpszClassName=L"AetherFrame";fw.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_BTNFACE+1);fw.hCursor=wc.hCursor;
     if(!RegisterClassW(&fw))throw std::runtime_error("Register frame");
-    frame=CreateWindowW(fw.lpszClassName,L"Aether Studio v0.8",WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN|(smoke?0:WS_VISIBLE),CW_USEDEFAULT,CW_USEDEFAULT,1400,850,nullptr,nullptr,wc.hInstance,nullptr);
+    frame=CreateWindowW(fw.lpszClassName,L"Aether Studio v0.9",WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN|(smoke?0:WS_VISIBLE),CW_USEDEFAULT,CW_USEDEFAULT,1400,850,nullptr,nullptr,wc.hInstance,nullptr);
     if(!frame)throw std::runtime_error("Create frame");
     RECT client{};GetClientRect(frame,&client);
     HWND win=CreateWindowW(wc.lpszClassName,L"Viewport",WS_CHILD|WS_VISIBLE,panel_width,0,client.right-panel_width,client.bottom,frame,nullptr,wc.hInstance,nullptr);
@@ -516,6 +536,7 @@ int main(int argc,char** argv){
         if(GetAsyncKeyState(VK_UP)&0x8000)pitch=std::min(85.,pitch+dt*50);
         if(GetAsyncKeyState(VK_DOWN)&0x8000)pitch=std::max(-5.,pitch-dt*50);
         if(scene==5){double v=std::min(dt,.05)*3; if(GetAsyncKeyState('A')&0x8000)arm_target.x-=v;if(GetAsyncKeyState('D')&0x8000)arm_target.x+=v;if(GetAsyncKeyState('W')&0x8000)arm_target.z-=v;if(GetAsyncKeyState('S')&0x8000)arm_target.z+=v;if(GetAsyncKeyState('Q')&0x8000)arm_target.y-=v;if(GetAsyncKeyState('E')&0x8000)arm_target.y+=v;arm_target.x=std::clamp(arm_target.x,-6.,6.);arm_target.z=std::clamp(arm_target.z,-6.,6.);arm_target.y=std::clamp(arm_target.y,.3,6.5);}
+        if(scene==10&&!smoke){double v=std::min(dt,.05)*1.4;if(GetAsyncKeyState('A')&0x8000)shoulder_target-=v;if(GetAsyncKeyState('D')&0x8000)shoulder_target+=v;if(GetAsyncKeyState('Q')&0x8000)elbow_target-=v;if(GetAsyncKeyState('E')&0x8000)elbow_target+=v;shoulder_target=std::clamp(shoulder_target,-1.35,1.35);elbow_target=std::clamp(elbow_target,-2.2,2.2);physical_arm.target(world,shoulder_target,elbow_target);}
         glViewport(0,0,std::max(width,1),std::max(height,1));glClearColor(.018f,.028f,.05f,1);glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
         if(scene==8){
             glDisable(GL_DEPTH_TEST);glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE);camera_uniforms(particles);g.DrawArraysInstanced(GL_TRIANGLES,0,6,particle_count);glDisable(GL_BLEND);
@@ -527,14 +548,15 @@ int main(int argc,char** argv){
         }
         if(!SwapBuffers(dc))throw std::runtime_error("SwapBuffers");
         ++frames;++total;
-        if(smoke&&total>=180){glFinish();if(glGetError()!=GL_NO_ERROR)throw std::runtime_error("GL smoke error");std::puts("PASS unified OpenGL core viewer: 9 scenes / 180 frames + editor add/apply/delete/undo/redo");if(accelerator){auto r=accelerator->report();std::printf("CUDA verified=%zu fallback=%zu\n",r.verified,r.fallbacks);if(!r.verified||r.fallbacks)throw std::runtime_error("CUDA smoke failed");}break;}
+        if(smoke&&total>=200){glFinish();if(glGetError()!=GL_NO_ERROR)throw std::runtime_error("GL smoke error");if(scene!=10||world.joints().size()!=2||!finite(physical_arm.tip(world))||depth_samples.size()!=96)throw std::runtime_error("physical arm smoke");std::puts("PASS unified OpenGL core viewer: 10 scenes / 200 frames + editor add/apply/delete/undo/redo");if(accelerator){auto r=accelerator->report();std::printf("CUDA verified=%zu fallback=%zu\n",r.verified,r.fallbacks);if(!r.verified||r.fallbacks)throw std::runtime_error("CUDA smoke failed");}break;}
         if(report>.4){
             char title[400];double fps=frames/report;
-            if(scene==8)std::snprintf(title,sizeof(title),"Aether Studio v0.8 | GPU Lab | %u particles | %.0f FPS | F1/F2/F3 count | 1-9 scenes | SPACE pause",particle_count,fps);
-            else if(scene==5)std::snprintf(title,sizeof(title),"Aether Studio v0.8 | Robot Arm | error %.3f m | %.0f FPS | WASD Q/E target | click target | 1-9 scenes",length(arm.pose().tip-arm_target),fps);
-            else if(scene==6)std::snprintf(title,sizeof(title),"Aether Studio v0.8 | A* + LiDAR | %s | waypoint %zu/%zu | %.0f FPS | click goal | 1-9 scenes",navigator.arrived()?"ARRIVED":navigator.blocked()?"NO ROUTE":"NAVIGATING",navigator.waypoint(),navigator.path().size(),fps);
-            else std::snprintf(title,sizeof(title),"Aether Studio v0.8 | %s | %zu bodies | %zu joints | %.0f FPS | %.3f ms/step | 1-9 scenes | click+F impulse | Space pause | R reset",scene_names[scene],world.bodies().size(),world.joints().size(),fps,steps?physics_ms/steps:0);
-            if(scene==9)std::snprintf(title,sizeof(title),"Aether Studio v0.8 | Editable Scene | %zu entities | %.0f FPS",editor.snapshot().size(),fps);
+            if(scene==8)std::snprintf(title,sizeof(title),"Aether Studio v0.9 | GPU Lab | %u particles | %.0f FPS | F1/F2/F3 count | 1-9, 0 scenes | SPACE pause",particle_count,fps);
+            else if(scene==5)std::snprintf(title,sizeof(title),"Aether Studio v0.9 | Robot Arm | error %.3f m | %.0f FPS | WASD Q/E target | click target | 1-9, 0 scenes",length(arm.pose().tip-arm_target),fps);
+            else if(scene==6)std::snprintf(title,sizeof(title),"Aether Studio v0.9 | A* + LiDAR | %s | waypoint %zu/%zu | %.0f FPS | click goal | 1-9, 0 scenes",navigator.arrived()?"ARRIVED":navigator.blocked()?"NO ROUTE":"NAVIGATING",navigator.waypoint(),navigator.path().size(),fps);
+            else std::snprintf(title,sizeof(title),"Aether Studio v0.9 | %s | %zu bodies | %zu joints | %.0f FPS | %.3f ms/step | 1-9, 0 scenes | click+F impulse | Space pause | R reset",scene_names[scene],world.bodies().size(),world.joints().size(),fps,steps?physics_ms/steps:0);
+            if(scene==10)std::snprintf(title,sizeof(title),"Aether Studio v0.9 | Physical arm | shoulder %.2f / %.2f | elbow %.2f / %.2f rad | A/D Q/E | %.0f FPS",world.hinge_angle(physical_arm.shoulder),shoulder_target,world.hinge_angle(physical_arm.elbow),elbow_target,fps);
+            if(scene==9)std::snprintf(title,sizeof(title),"Aether Studio v0.9 | Editable Scene | %zu entities | %.0f FPS",editor.snapshot().size(),fps);
             SetWindowTextA(frame,title);
             const World& pw=scene==9?editor.physics():world;auto st=pw.stats();char profile[256];
             std::snprintf(profile,sizeof(profile),"FPS %.1f  |  host %.3f ms/step\r\nBodies %zu  |  Pairs %zu\r\nContacts %zu  |  Joints %zu\r\n%s | fallback %zu\r\nWarm %zu | CPU jobs %zu",fps,steps?physics_ms/steps:0,pw.bodies().size(),st.candidates,st.contacts+st.ground_contacts,pw.joints().size(),backend.c_str(),accelerator?accelerator->report().fallbacks:0,st.warm_started,st.narrowphase_workers);

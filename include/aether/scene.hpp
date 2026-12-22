@@ -26,6 +26,7 @@ public:
     void save(std::ostream& output) const;
     static Scene load(std::istream& input);
     std::size_t create_joint(EntityId a,EntityId b,JointDesc desc={});
+    void set_hinge_target(std::size_t joint,double radians){world_.set_hinge_target(joint,radians);}
     void add_force(EntityId id,Vec3 force);
     void add_torque(EntityId id,Vec3 torque);
     void apply_impulse(EntityId id,Vec3 impulse,Vec3 world_point);

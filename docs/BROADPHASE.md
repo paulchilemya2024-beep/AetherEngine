@@ -3,8 +3,8 @@ The broadphase rejects obviously disjoint pairs before expensive exact collision
 
 ## GPU benchmark
 ```powershell
-.\build\v08\aether_cuda_broadphase.exe 20000
-.\build\v08\aether_cuda_broadphase.exe 3000 dense
+.\build\v09\aether_cuda_broadphase.exe 20000
+.\build\v09\aether_cuda_broadphase.exe 3000 dense
 ```
 Inputs are synthetic seeded axis-aligned float boxes in a bounded domain [-32,32] with widths <= 2. The GPU uses 32^3 cells with side length 2. Put each box in the cell of its center using a linked head/next structure (atomic exchange). Because two boxes can overlap only if their centers differ by at most one cell width per axis, inspect the 27 neighboring cells. Compare bounds exactly, emit pair only if j>i. Atomic counter and capped output buffer detect overflow; overflow fails, never returns a truncated success. GPU result is sorted on host and compared element-for-element with a double-precision CPU sweep over exactly representable input values. Input count is limited to 100k sparse or 5k dense.
 

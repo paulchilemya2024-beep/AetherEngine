@@ -66,3 +66,6 @@ Construct timestep and max steps per frame. advance(frameSeconds, callback) invo
 
 ## v0.8 development
 SolverOptions, World::set_solver_options, World::solver_options, Scene::set_solver_options. Stats::warm_started and Stats::narrowphase_workers. See SOLVER.md for matching and thread behavior.
+
+## v0.9 development
+HingeDrive, JointDesc::drive, World::hinge_angle, World::hinge_speed, World::set_hinge_target and Scene::set_hinge_target. robotics::ArticulatedArm, PidController and depth_scan. See PHYSICAL_ROBOTICS.md for units, example and limitations.

@@ -71,21 +71,22 @@ template<class T>T read(std::istream& i){T t{};if(!(i>>t))throw std::runtime_err
 void Scene::save(std::ostream& o)const{
     // Format uses decimal points regardless of caller locale (restore settings on exit).
     struct Format{std::ostream& s;std::locale loc;std::streamsize prec;std::ios::fmtflags flags;~Format(){s.imbue(loc);s.precision(prec);s.flags(flags);}} format{o,o.getloc(),o.precision(),o.flags()};
-    o.imbue(std::locale::classic());o<<std::defaultfloat<<std::noboolalpha<<std::dec<<std::setprecision(17)<<"AETHER_SCENE 1\n";write_vec(o,world_.gravity());o<<world_.ground()<<' '<<entities_.size()<<' '<<world_.joints().size()<<'\n';
+    o.imbue(std::locale::classic());o<<std::defaultfloat<<std::noboolalpha<<std::dec<<std::setprecision(17)<<"AETHER_SCENE 2\n";write_vec(o,world_.gravity());o<<world_.ground()<<' '<<entities_.size()<<' '<<world_.joints().size()<<'\n';
     for(const auto& e:entities_){
         auto t=transform(e.id);o<<std::quoted(e.name)<<' '<<int(e.shape)<<' '<<bool(e.body)<<' ';write_vec(o,e.color);write_vec(o,t.position);write_q(o,t.orientation);write_vec(o,t.scale);
         if(e.body){auto b=world_.describe(*e.body);o<<b.mass<<' '<<b.restitution<<' '<<b.friction<<' ';write_vec(o,b.velocity);write_vec(o,b.angular_velocity);}
         o<<'\n';
     }
     for(const auto& j:world_.joints()){
-        o<<index_.at(*entity_from_body(j.a))<<' '<<index_.at(*entity_from_body(j.b))<<' '<<int(j.kind)<<' ';write_vec(o,j.anchor_a);write_vec(o,j.anchor_b);o<<j.rest_length<<' '<<j.stiffness<<' '<<j.damping<<' ';write_vec(o,j.axis_a);write_vec(o,j.axis_b);o<<j.collide_connected<<'\n';
+        o<<index_.at(*entity_from_body(j.a))<<' '<<index_.at(*entity_from_body(j.b))<<' '<<int(j.kind)<<' ';write_vec(o,j.anchor_a);write_vec(o,j.anchor_b);o<<j.rest_length<<' '<<j.stiffness<<' '<<j.damping<<' ';write_vec(o,j.axis_a);write_vec(o,j.axis_b);o<<j.collide_connected<<' ';const auto& d=j.drive;o<<d.motor<<' '<<d.limits<<' '<<d.target<<' '<<d.gain<<' '<<d.max_speed<<' '<<d.max_torque<<' '<<d.lower<<' '<<d.upper<<' ';write_vec(o,d.reference_a);write_vec(o,d.reference_b);o<<'\n';
     }
     if(!o)throw std::runtime_error("scene write failed");
 }
 Scene Scene::load(std::istream& i){
     struct Format{std::istream& s;std::locale loc;std::ios::fmtflags flags;~Format(){s.imbue(loc);s.flags(flags);}} format{i,i.getloc(),i.flags()};
     i.imbue(std::locale::classic());i>>std::noboolalpha>>std::dec;
-    if(read<std::string>(i)!="AETHER_SCENE"||read<int>(i)!=1)throw std::runtime_error("unsupported scene format");
+    if(read<std::string>(i)!="AETHER_SCENE")throw std::runtime_error("unsupported scene format");
+    int version=read<int>(i);if(version!=1&&version!=2)throw std::runtime_error("unsupported scene format");
     auto gravity=read_vec(i);bool ground=read<bool>(i);auto count=read<std::size_t>(i),jc=read<std::size_t>(i);
     if(count>10000||jc>50000)throw std::runtime_error("scene size limit");
     Scene result(gravity,ground);std::vector<EntityId> ids;
@@ -98,7 +99,9 @@ Scene Scene::load(std::istream& i){
     }
     for(std::size_t k=0;k<jc;++k){
         auto a=read<std::size_t>(i),b=read<std::size_t>(i);auto kind=read<int>(i);if(kind<0||kind>3||a>=ids.size()||b>=ids.size())throw std::runtime_error("invalid joint reference");
-        JointDesc j;j.kind=JointKind(kind);j.anchor_a=read_vec(i);j.anchor_b=read_vec(i);j.rest_length=read<double>(i);j.stiffness=read<double>(i);j.damping=read<double>(i);j.axis_a=read_vec(i);j.axis_b=read_vec(i);j.collide_connected=read<bool>(i);result.create_joint(ids[a],ids[b],j);
+        JointDesc j;j.kind=JointKind(kind);j.anchor_a=read_vec(i);j.anchor_b=read_vec(i);j.rest_length=read<double>(i);j.stiffness=read<double>(i);j.damping=read<double>(i);j.axis_a=read_vec(i);j.axis_b=read_vec(i);j.collide_connected=read<bool>(i);
+        if(version==2){auto& d=j.drive;d.motor=read<bool>(i);d.limits=read<bool>(i);d.target=read<double>(i);d.gain=read<double>(i);d.max_speed=read<double>(i);d.max_torque=read<double>(i);d.lower=read<double>(i);d.upper=read<double>(i);d.reference_a=read_vec(i);d.reference_b=read_vec(i);}
+        result.create_joint(ids[a],ids[b],j);
     }
     return result;
 }

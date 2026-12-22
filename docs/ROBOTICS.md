@@ -20,3 +20,6 @@ A* uses f(n)=g(n)+h(n). With unit four-connected grid moves, Manhattan distance 
 3. Try different spring masses and damping; measure oscillation period and settling time. Compare against omega_n = sqrt(k/m).
 
 Next, build an occupancy grid from LiDAR returns, rather than providing the geometry ahead of time. This is the next step toward autonomous perception.
+
+## v0.9 physics-driven robotics
+See PHYSICAL_ROBOTICS.md for the motorized two-link arm, bounded torque impulse, angular stops and depth ray sensor. The geometric IK lab remains separately available.

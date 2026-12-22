@@ -1,5 +1,5 @@
 # Aether Studio v0.7 authoring guide
-Launch build/v08/aether_studio.exe. The left native Win32 panel contains an environment dropdown, a flat object list, inspector, authoring buttons, playback and profiling. The OpenGL core viewport displays the active scene. The eight original demonstrations are retained; scene 9 is an editable sandbox.
+Launch build/v09/aether_studio.exe. The left native Win32 panel contains an environment dropdown, a flat object list, inspector, authoring buttons, playback and profiling. The OpenGL core viewport displays the active scene. The eight original demonstrations are retained; scene 9 is an editable sandbox.
 
 ## Edit a scene
 1. Select Editable Scene (9). It starts paused with a sphere and box.
@@ -24,3 +24,5 @@ FPS is measured wall-clock frame rate. Host ms/step includes CPU simulation/disp
 - Edit while paused; then play. Observe profiler and scene behavior.
 - Test invalid fields (negative mass/extent, nonnumbers) and malformed input; status reports errors.
 - For automation, run aether_studio.exe --smoke (hidden viewport, nine scenes + add/apply/delete/undo/redo commands) and aether_tests.exe (scene serialization and ID-remap tests).
+
+Scene v0.9 writes format version 2 with drive parameters/reference axes; accepts version 1. The tenth scene is a physical robot demonstration, not an editable robot builder.

@@ -22,3 +22,6 @@ A release passes only when feature-specific tests pass, existing tests remain gr
 
 ## v0.8 development gates
 Local core and CUDA checks passed; parallel narrowphase and warm starting are optional. Open a draft PR, require Windows/Linux CMake SDK CI before merging, and do not tag a production release. Persistent geometry, contact islands, GPU solve, manual editor acceptance and representative stability/performance validation remain open.
+
+## v0.9 gates
+Motor tracking, per-step torque, passive limits, payload contact, PID, depth sensor, scene compatibility, CPU/CUDA Studio smoke and installed SDK cross-platform CI required. No claim of gripper/pick-and-place or physical robot safety. Keep draft PR stacked on v0.8 until owner reviews and merges.
