@@ -60,6 +60,19 @@ void solve(Contact& c){
     j=candidate-c.friction_impulse;c.friction_impulse=candidate;
     impulse(c.a,-j,c.point);impulse(c.b,j,c.point);
 }
+constexpr double pi=3.14159265358979323846;
+Vec3 hinge_axis(const Body& a,const JointDesc& j){return a.orientation.rotate(j.axis_a);}
+Vec3 tangent_to(Vec3 a){return unit(cross(a,std::abs(a.x)<.8?basis[0]:basis[1]));}
+double angle_between_hinge(const Body& a,const Body& b,const JointDesc& j){
+    Vec3 axis=hinge_axis(a,j),ra=a.orientation.rotate(j.drive.reference_a),rb=b.orientation.rotate(j.drive.reference_b);
+    ra=unit(ra-axis*dot(ra,axis));rb=unit(rb-axis*dot(rb,axis));
+    return std::atan2(dot(axis,cross(ra,rb)),dot(ra,rb));
+}
+bool valid_drive(const HingeDrive& d){
+    return std::isfinite(d.target)&&std::isfinite(d.gain)&&d.gain>=0&&std::isfinite(d.max_speed)&&d.max_speed>=0&&
+      std::isfinite(d.max_torque)&&d.max_torque>=0&&std::isfinite(d.lower)&&std::isfinite(d.upper)&&
+      d.lower>-pi&&d.upper<pi&&d.lower<d.upper&&finite(d.reference_a)&&finite(d.reference_b);
+}
 bool sphere_sphere(Body& a,Body& b,Contact& c){
     Vec3 delta=b.position-a.position;double d=length(delta),r=a.radius+b.radius;
     if(d>=r)return false;
@@ -186,12 +199,40 @@ std::size_t World::create_joint(JointDesc j){
        (j.kind==JointKind::hinge&&(!finite(j.axis_a)||!finite(j.axis_b)||length(j.axis_a)<eps||length(j.axis_b)<eps)))
         throw std::invalid_argument("invalid joint");
     if(bodies_[j.a].inverse_mass+bodies_[j.b].inverse_mass==0)throw std::invalid_argument("two static endpoints");
-    if(j.kind==JointKind::hinge){j.axis_a=unit(j.axis_a);j.axis_b=unit(j.axis_b);}
+    if(!valid_drive(j.drive)||(j.kind!=JointKind::hinge&&(j.drive.motor||j.drive.limits)))throw std::invalid_argument("invalid hinge drive");
+    if(j.kind==JointKind::hinge){
+        j.axis_a=unit(j.axis_a);j.axis_b=unit(j.axis_b);
+        auto& d=j.drive;const auto& a=body(j.a);const auto& b=body(j.b);
+        if(length(d.reference_a)<eps&&length(d.reference_b)<eps){
+            Vec3 t=tangent_to(hinge_axis(a,j));
+            d.reference_a=a.orientation.conjugate().rotate(t);d.reference_b=b.orientation.conjugate().rotate(t);
+        }
+        d.reference_a=unit(d.reference_a-j.axis_a*dot(d.reference_a,j.axis_a));
+        d.reference_b=unit(d.reference_b-j.axis_b*dot(d.reference_b,j.axis_b));
+        if(length(d.reference_a)<eps||length(d.reference_b)<eps){
+            // Legacy hinges sometimes begin misaligned; choose valid tangents.
+            if(d.motor||d.limits)throw std::invalid_argument("degenerate hinge reference");
+            d.reference_a=tangent_to(j.axis_a);d.reference_b=tangent_to(j.axis_b);
+        }
+        d.target=d.limits?std::clamp(d.target,d.lower,d.upper):std::remainder(d.target,2*pi);
+    }
     joints_.push_back(j);invalidate_contacts();return joints_.size()-1;
 }
 double World::joint_error(std::size_t i) const {
     const auto& j=joints_.at(i);double d=length(anchor(j.b,j.anchor_b)-anchor(j.a,j.anchor_a));
     return j.kind==JointKind::distance||j.kind==JointKind::spring?std::abs(d-j.rest_length):d;
+}
+double World::hinge_angle(std::size_t id) const{
+    const auto& j=joints_.at(id);if(j.kind!=JointKind::hinge)throw std::invalid_argument("not a hinge");
+    return angle_between_hinge(body(j.a),body(j.b),j);
+}
+double World::hinge_speed(std::size_t id) const{
+    const auto& j=joints_.at(id);if(j.kind!=JointKind::hinge)throw std::invalid_argument("not a hinge");
+    return dot(body(j.b).angular_velocity-body(j.a).angular_velocity,hinge_axis(body(j.a),j));
+}
+void World::set_hinge_target(std::size_t id,double target){
+    auto& j=joints_.at(id);if(j.kind!=JointKind::hinge||!j.drive.motor||!std::isfinite(target))throw std::invalid_argument("invalid motor target");
+    j.drive.target=j.drive.limits?std::clamp(target,j.drive.lower,j.drive.upper):std::remainder(target,2*pi);
 }
 void World::set_solver_options(SolverOptions options){
     if(options.narrowphase_workers<1||options.narrowphase_workers>32)throw std::invalid_argument("narrowphase workers must be 1..32");
@@ -313,11 +354,14 @@ void World::step(double dt){
         for(auto& c:contacts){auto j=c.normal*c.normal_impulse+c.friction_impulse;impulse(c.a,-j,c.point);impulse(c.b,j,c.point);}
     }
 
+    // Per-step accumulated motor and unilateral-limit impulses. Torque budget
+    // is shared across solver passes, not reapplied once per iteration.
+    std::vector<double> motor_impulses(joints_.size()),lower_impulses(joints_.size()),upper_impulses(joints_.size());
     const int contact_passes=stats_.manifold_points>stats_.contacts?48:12;
     for(int i=0;i<std::max(16,contact_passes);++i){
         if(i<contact_passes)for(auto& c:contacts)solve(c);
         if(i>=16)continue;
-        for(const auto& j:joints_)if(j.kind!=JointKind::spring){
+        for(std::size_t ji=0;ji<joints_.size();++ji){const auto& j=joints_[ji];if(j.kind==JointKind::spring)continue;
             Body& a=bodies_[j.a];Body& b=bodies_[j.b];
             Vec3 pa=anchor(j.a,j.anchor_a),pb=anchor(j.b,j.anchor_b),delta=pb-pa;
             auto constrain=[&](Vec3 n,double error){
@@ -340,6 +384,30 @@ void World::step(double dt){
                         double v=dot(b.angular_velocity-a.angular_velocity,n);
                         Vec3 imp=n*(-(v+std::clamp(.18*dot(err,n)/dt,-8.,8.))/k);
                         a.angular_velocity-=a.inverse_inertia_world(imp);b.angular_velocity+=b.inverse_inertia_world(imp);
+                    }
+                    if(j.drive.motor||j.drive.limits){
+                        const auto& d=j.drive;double angle=angle_between_hinge(a,b,j);
+                        double k=dot(aa,a.inverse_inertia_world(aa)+b.inverse_inertia_world(aa));
+                        if(k>eps){
+                            auto speed=[&](){return dot(b.angular_velocity-a.angular_velocity,aa);};
+                            auto apply=[&](double p){Vec3 impulse=aa*p;a.angular_velocity-=a.inverse_inertia_world(impulse);b.angular_velocity+=b.inverse_inertia_world(impulse);};
+                            if(d.motor){
+                                double error=d.limits?d.target-angle:std::remainder(d.target-angle,2*pi);
+                                double desired=std::clamp(d.gain*error,-d.max_speed,d.max_speed);
+                                double cap=d.max_torque*dt;
+                                double next=std::clamp(motor_impulses[ji]+(desired-speed())/k,-cap,cap);
+                                apply(next-motor_impulses[ji]);motor_impulses[ji]=next;
+                            }
+                            if(d.limits){
+                                // Predict crossing over the next step; when outside, use bounded recovery bias.
+                                double lower_v=angle<d.lower?std::min(8.,.2*(d.lower-angle)/dt):(d.lower-angle)/dt;
+                                double upper_v=angle>d.upper?std::max(-8.,.2*(d.upper-angle)/dt):(d.upper-angle)/dt;
+                                double next=std::max(0.,lower_impulses[ji]+(lower_v-speed())/k);
+                                apply(next-lower_impulses[ji]);lower_impulses[ji]=next;
+                                next=std::min(0.,upper_impulses[ji]+(upper_v-speed())/k);
+                                apply(next-upper_impulses[ji]);upper_impulses[ji]=next;
+                            }
+                        }
                     }
                 }
             }

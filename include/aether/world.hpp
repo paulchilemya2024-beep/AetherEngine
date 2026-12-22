@@ -35,6 +35,13 @@ struct Stats {std::size_t candidates{}, contacts{}, ground_contacts{}, manifold_
 // Runtime options; defaults preserve the v0.7 cold serial solver.
 struct SolverOptions {bool warm_start{false}; unsigned narrowphase_workers{1};};
 enum class JointKind {distance,ball,hinge,spring};
+// Position servo and optional unilateral angular stop, relative to hinge reference axes.
+struct HingeDrive {
+    bool motor{false}, limits{false};
+    double target{}, gain{8}, max_speed{4}, max_torque{50};
+    double lower{-2.8}, upper{2.8};
+    Vec3 reference_a{},reference_b{}; // zero vectors request initial relative angle = 0
+};
 struct JointDesc {
     BodyId a{},b{};
     JointKind kind{JointKind::distance};
@@ -42,6 +49,7 @@ struct JointDesc {
     double rest_length{1},stiffness{30},damping{4};
     Vec3 axis_a{0,0,1},axis_b{0,0,1}; // local hinge axes
     bool collide_connected{false};
+    HingeDrive drive{};
 };
 struct RayHit {BodyId id; double distance; Vec3 point,normal;};
 class World {
@@ -61,6 +69,10 @@ public:
     std::size_t create_joint(JointDesc joint);
     const std::vector<JointDesc>& joints() const {return joints_;}
     double joint_error(std::size_t id) const;
+    double hinge_angle(std::size_t id) const;
+    double hinge_speed(std::size_t id) const;
+    void set_hinge_target(std::size_t id,double radians); // clamps to enabled limits
+
     Vec3 anchor(BodyId id,Vec3 local) const;
     void step(double dt);
     const Body& body(BodyId id) const;

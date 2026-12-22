@@ -24,6 +24,50 @@ IkResult Arm::inverse(Vec3 target)const{
     double shoulder=pitch-std::atan2(second_*std::sin(elbow),first_+second_*std::cos(elbow));
     return {{yaw,shoulder,elbow},d>=inner-1e-9&&d<=outer+1e-9};
 }
+ArticulatedArm ArticulatedArm::create(World& w,Vec3 p){
+    if(!finite(p))throw std::invalid_argument("invalid articulated arm origin");
+    ArticulatedArm arm;BodyDesc d;d.shape=Shape::box;d.mass=0;d.position=p-Vec3{.2,.35,0};d.half_extents={.18,.7,.4};d.restitution=0;arm.base=w.create(d);
+    d.mass=1.5;d.position=p+Vec3{.6,0,0};d.half_extents={.6,.14,.16};arm.upper=w.create(d);
+    d.mass=.8;d.position=p+Vec3{1.7,0,0};d.half_extents={.5,.12,.13};arm.forearm=w.create(d);
+    JointDesc j;j.a=arm.base;j.b=arm.upper;j.kind=JointKind::hinge;j.anchor_a={.2,.35,0};j.anchor_b={-.6,0,0};
+    j.drive.motor=true;j.drive.limits=true;j.drive.gain=7;j.drive.max_speed=2;j.drive.max_torque=100;j.drive.lower=-1.35;j.drive.upper=1.35;
+    arm.shoulder=w.create_joint(j);
+    j.a=arm.upper;j.b=arm.forearm;j.anchor_a={.6,0,0};j.anchor_b={-.5,0,0};j.drive.max_torque=50;j.drive.lower=-2.2;j.drive.upper=2.2;
+    arm.elbow=w.create_joint(j);return arm;
+}
+void ArticulatedArm::target(World& w,double a,double b)const{
+    if(!std::isfinite(a)||!std::isfinite(b))throw std::invalid_argument("invalid arm target");
+    w.set_hinge_target(shoulder,a);w.set_hinge_target(elbow,b);
+}
+Vec3 ArticulatedArm::tip(const World& w)const{return w.anchor(forearm,{.5,0,0});}
+PidController::PidController(PidConfig c):config_(c){
+    if(!std::isfinite(c.kp)||!std::isfinite(c.ki)||!std::isfinite(c.kd)||!std::isfinite(c.output_limit)||!std::isfinite(c.integral_limit)||
+       c.kp<0||c.ki<0||c.kd<0||c.output_limit<=0||c.integral_limit<0)throw std::invalid_argument("invalid PID config");
+}
+double PidController::update(double target,double measurement,double dt){
+    validate_dt(dt);if(!std::isfinite(target)||!std::isfinite(measurement))throw std::invalid_argument("invalid PID input");
+    const double error=target-measurement;
+    const double derivative=initialized_?-(measurement-previous_)/dt:0;
+    double proposed=std::clamp(integral_+error*dt,-config_.integral_limit,config_.integral_limit);
+    double raw=config_.kp*error+config_.ki*proposed+config_.kd*derivative;
+    if(!std::isfinite(raw))throw std::invalid_argument("PID overflow");
+    // Conditional integration avoids adding windup when saturated in the same direction.
+    if(!((raw>config_.output_limit&&error>0)||(raw<-config_.output_limit&&error<0)))integral_=proposed;
+    previous_=measurement;initialized_=true;
+    return std::clamp(raw,-config_.output_limit,config_.output_limit);
+}
+std::vector<DepthSample> depth_scan(const World& world,Vec3 origin,Vec3 forward,Vec3 up,unsigned width,unsigned height,double fov,double range){
+    if(!finite(origin)||!finite(forward)||!finite(up)||!std::isfinite(fov)||fov<=0||fov>=pi||!std::isfinite(range)||range<=0||!width||!height||width>512||height>512||length(forward)<1e-9)throw std::invalid_argument("invalid depth camera");
+    forward=unit(forward);Vec3 right=unit(cross(forward,up));if(length(right)<1e-9)throw std::invalid_argument("degenerate camera up");up=cross(right,forward);
+    double scale=std::tan(fov*.5),aspect=double(width)/height;
+    std::vector<DepthSample> samples;samples.reserve(std::size_t(width)*height);
+    for(unsigned y=0;y<height;++y)for(unsigned x=0;x<width;++x){
+        double u=(2*(x+.5)/width-1)*scale*aspect,v=(1-2*(y+.5)/height)*scale;Vec3 direction=unit(forward+right*u+up*v);
+        auto hit=world.raycast(origin,direction,range);
+        samples.push_back(hit?DepthSample{hit->point,hit->distance,true,hit->id}:DepthSample{origin+direction*range,range,false,{}});
+    }
+    return samples;
+}
 void Arm::track(Vec3 target,double dt,double rate){
     validate_dt(dt);if(!std::isfinite(rate)||rate<=0)throw std::invalid_argument("invalid rate");
     auto a=inverse(target).angles;angles_.yaw=move_angle(angles_.yaw,a.yaw,rate*dt);

@@ -17,9 +17,9 @@ Sweep/CUDA verification and joint filtering are serial. Eligible pairs are divid
 
 ## Reproduce
 ```powershell
-.\build\v08\aether_tests.exe
-.\build\v08\aether_solver_benchmark.exe 1000 60 4
-.\build\v08\aether_studio.exe --smoke --warm-start --workers 4 --cuda
+.\build\v09\aether_tests.exe
+.\build\v09\aether_solver_benchmark.exe 1000 60 4
+.\build\v09\aether_studio.exe --smoke --warm-start --workers 4 --cuda
 ```
 The benchmark builds 1000 independent mixed sphere/box contacts over static boxes, 60 fixed steps, three repetitions per configuration; serial/parallel run order alternates. It compares all final positions, velocities, angular velocities and orientations exactly for equivalent warm settings. Reports median end-to-end step time; this is a local synthetic workload, not a production performance claim. Warm and cold trajectories can differ by design.
 

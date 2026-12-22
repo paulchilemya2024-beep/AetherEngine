@@ -1,3 +1,11 @@
+# 0.9.0 development
+
+- Torque-limited hinge position motors and unilateral angular limits, signed angular position/speed.
+- Physics-driven planar robot arm and ideal depth camera sample, scalar PID controller.
+- Tenth Studio scene plus headless physical robot example.
+- Scene version 2 motor serialization with v1 reader compatibility.
+- Eleven additional robotics and contact tests.
+
 # 0.8.0 development
 
 - Optional persistent contact impulses with bounded matching, invalidation and warm start.

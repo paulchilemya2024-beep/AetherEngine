@@ -7,9 +7,9 @@ The CUDA Driver API loads NVRTC-generated PTX into the current primary context. 
 
 Run:
 ```powershell
-.\build\v08\aether_cuda_benchmark.exe 10000 120
-.\build\v08\aether_cuda_benchmark.exe 100000 120
-.\build\v08\aether_cuda_benchmark.exe 1000000 120
+.\build\v09\aether_cuda_benchmark.exe 10000 120
+.\build\v09\aether_cuda_benchmark.exe 100000 120
+.\build\v09\aether_cuda_benchmark.exe 1000000 120
 ```
 Repeat each test multiple times for a reliable benchmark and record medians. Kernel timing may include device idle intervals between dispatches, while transfer-inclusive numbers are the better end-to-end comparison for one upload and one download. Compare against a multithreaded CPU baseline before making broader claims.
 

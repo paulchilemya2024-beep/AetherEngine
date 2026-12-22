@@ -17,6 +17,27 @@ public:
 private:
     Vec3 base_;double first_,second_;ArmAngles angles_{};
 };
+// A physical two-link planar arm; owns identifiers, not the World.
+struct ArticulatedArm {
+    BodyId base{},upper{},forearm{};
+    std::size_t shoulder{},elbow{};
+    static ArticulatedArm create(World& world,Vec3 base_position={0,2.5,0});
+    void target(World& world,double shoulder_radians,double elbow_radians)const;
+    Vec3 tip(const World& world)const;
+};
+struct PidConfig {double kp{1},ki{},kd{},output_limit{1},integral_limit{1};};
+class PidController {
+public:
+    explicit PidController(PidConfig config={});
+    double update(double target,double measurement,double dt);
+    void reset(){integral_=0;previous_=0;initialized_=false;}
+private:
+    PidConfig config_;double integral_{},previous_{};bool initialized_{};
+};
+struct DepthSample {Vec3 end{};double distance{};bool hit{};std::optional<BodyId> body;};
+// Row-major pinhole depth ray samples. Forward and up define the camera basis.
+std::vector<DepthSample> depth_scan(const World& world,Vec3 origin,Vec3 forward,Vec3 up,
+    unsigned width,unsigned height,double vertical_fov,double max_range);
 struct DrivePose {Vec3 position{};double heading{};};
 struct ScanRay {Vec3 end;double range;bool hit;};
 class DifferentialDrive {
